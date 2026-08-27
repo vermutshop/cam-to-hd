@@ -4,6 +4,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Cam to HD.app"
+ZIP_NAME="Cam-to-HD-macOS.zip"
 EXECUTABLE_NAME="CamToHD"
 BUILD_DIR="$ROOT_DIR/.build/arm64-apple-macosx/release"
 DIST_DIR="$ROOT_DIR/dist"
@@ -48,6 +49,11 @@ xattr -cr "$APP_DIR"
 echo "Signing app bundle..."
 codesign --force --deep --sign - "$APP_DIR"
 
+echo "Creating download ZIP..."
+rm -f "$DIST_DIR/$ZIP_NAME"
+ditto -c -k --keepParent "$APP_DIR" "$DIST_DIR/$ZIP_NAME"
+
 echo
 echo "App ready at:"
 echo "$APP_DIR"
+echo "$DIST_DIR/$ZIP_NAME"

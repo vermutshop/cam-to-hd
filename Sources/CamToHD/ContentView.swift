@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ContentView: View {
@@ -679,23 +680,42 @@ struct ContentView: View {
             if viewModel.missingVideos.isEmpty {
                 emptyPendingState
             } else {
+                Text("Pulsa un vídeo para abrirlo y revisarlo antes de copiarlo.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 List(viewModel.missingVideos) { video in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(video.fileName)
-                                .font(.headline)
+                    Button {
+                        NSWorkspace.shared.open(video.url)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(video.fileName)
+                                    .font(.headline)
 
-                            Text(video.relativePath)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
+                                Text(video.relativePath)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+
+                                Label(video.creationDateLabel, systemImage: "calendar")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Spacer()
+
+                            VStack(alignment: .trailing, spacing: 6) {
+                                Text(ByteCountFormatter.string(fromByteCount: video.size, countStyle: .file))
+                                    .foregroundStyle(.secondary)
+
+                                Image(systemName: "play.rectangle")
+                                    .foregroundStyle(.tint)
+                            }
                         }
-
-                        Spacer()
-
-                        Text(ByteCountFormatter.string(fromByteCount: video.size, countStyle: .file))
-                            .foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .padding(.vertical, 4)
                 }
                 .frame(minHeight: 220)

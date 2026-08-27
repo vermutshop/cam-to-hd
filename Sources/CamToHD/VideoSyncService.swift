@@ -50,7 +50,12 @@ enum VideoSyncService {
     }
 
     static func scanVideoFiles(in root: URL) throws -> [VideoFile] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
+        let keys: [URLResourceKey] = [
+            .isRegularFileKey,
+            .creationDateKey,
+            .contentModificationDateKey,
+            .fileSizeKey,
+        ]
         let enumerator = FileManager.default.enumerator(
             at: root,
             includingPropertiesForKeys: keys,
@@ -74,7 +79,8 @@ enum VideoSyncService {
                     url: item,
                     relativePath: relativePath,
                     size: size,
-                    createdAt: values.contentModificationDate
+                    // Algunas tarjetas no exponen fecha de creación; usamos la modificación como alternativa.
+                    createdAt: values.creationDate ?? values.contentModificationDate
                 )
             )
         }

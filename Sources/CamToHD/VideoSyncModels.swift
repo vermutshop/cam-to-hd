@@ -50,6 +50,11 @@ struct VideoFile: Identifiable, Hashable, Sendable {
     var comparisonKey: String {
         "\(fileName.lowercased())::\(size)"
     }
+
+    var creationDateLabel: String {
+        guard let createdAt else { return "Fecha del archivo no disponible" }
+        return "Creado: \(createdAt.formatted(date: .abbreviated, time: .shortened))"
+    }
 }
 
 struct ScanSummary: Sendable {
