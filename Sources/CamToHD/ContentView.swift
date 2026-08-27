@@ -459,6 +459,10 @@ struct ContentView: View {
                 }
             }
 
+            if let progress = viewModel.copyProgress {
+                transferProgressCard(progress)
+            }
+
             if viewModel.copyDestinationChoices.count > 1 {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("HD de copia activo")
@@ -631,6 +635,92 @@ struct ContentView: View {
         }
     }
 
+    private func transferProgressCard(_ progress: CopyProgress) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Transferencia en curso", systemImage: "arrow.left.arrow.right.circle.fill")
+                        .font(.headline)
+                        .foregroundStyle(Color(red: 0.15, green: 0.69, blue: 0.45))
+
+                    Text(progress.currentFileName)
+                        .font(.system(.subheadline, design: .monospaced))
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Text(progress.fractionCompleted, format: .percent.precision(.fractionLength(0)))
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+            }
+
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.10))
+
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.11, green: 0.78, blue: 0.48), Color(red: 0.08, green: 0.48, blue: 0.94)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: max(8, geometry.size.width * progress.fractionCompleted))
+                        .animation(.easeInOut(duration: 0.2), value: progress.fractionCompleted)
+                }
+            }
+            .frame(height: 14)
+
+            HStack(spacing: 18) {
+                progressDetail(
+                    title: "Completados",
+                    value: "\(progress.completedCount)/\(progress.totalCount)"
+                )
+                progressDetail(
+                    title: "Pendientes",
+                    value: "\(progress.remainingCount)"
+                )
+                progressDetail(
+                    title: "Transferido",
+                    value: ByteCountFormatter.string(fromByteCount: progress.completedBytes, countStyle: .file)
+                )
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(viewModel.estimatedTimeRemaining(for: progress))
+                        .font(.subheadline.weight(.semibold))
+
+                    if let speed = viewModel.copySpeed(for: progress) {
+                        Text(speed)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(red: 0.15, green: 0.69, blue: 0.45).opacity(0.13))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(Color(red: 0.15, green: 0.69, blue: 0.45).opacity(0.35), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func progressDetail(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title.uppercased())
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.secondary)
+
+            Text(value)
+                .font(.subheadline.weight(.semibold))
+        }
+    }
+
     private func copyTargetHintCard(title: String, body: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
@@ -750,8 +840,8 @@ struct ContentView: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if viewModel.isCopying || viewModel.isScanning {
-                ProgressView(value: viewModel.progressValue)
+            if viewModel.isScanning {
+                ProgressView()
             }
 
             Text(viewModel.statusMessage)

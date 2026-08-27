@@ -100,8 +100,10 @@ enum VideoSyncService {
         progress: @Sendable (CopyProgress) -> Void
     ) throws -> CopySummary {
         let fileManager = FileManager.default
+        let totalBytes = videos.reduce(Int64(0)) { $0 + $1.size }
         var copiedCount = 0
         var skippedCount = 0
+        var completedBytes: Int64 = 0
 
         for (index, video) in videos.enumerated() {
             let destinationURL: URL
@@ -116,6 +118,8 @@ enum VideoSyncService {
                 CopyProgress(
                     completedCount: index,
                     totalCount: videos.count,
+                    completedBytes: completedBytes,
+                    totalBytes: totalBytes,
                     currentFileName: video.fileName
                 )
             )
@@ -125,18 +129,50 @@ enum VideoSyncService {
 
             if fileManager.fileExists(atPath: destinationURL.path) {
                 skippedCount += 1
+                completedBytes += video.size
+                progress(
+                    CopyProgress(
+                        completedCount: index + 1,
+                        totalCount: videos.count,
+                        completedBytes: completedBytes,
+                        totalBytes: totalBytes,
+                        currentFileName: video.fileName
+                    )
+                )
                 continue
             }
 
             let sourceURL = sourceRoot.appending(path: video.relativePath)
-            try fileManager.copyItem(at: sourceURL, to: destinationURL)
+            let copiedBytes = try copyFile(from: sourceURL, to: destinationURL) { fileBytesCopied in
+                progress(
+                    CopyProgress(
+                        completedCount: index,
+                        totalCount: videos.count,
+                        completedBytes: completedBytes + fileBytesCopied,
+                        totalBytes: totalBytes,
+                        currentFileName: video.fileName
+                    )
+                )
+            }
+            completedBytes += copiedBytes
             copiedCount += 1
+            progress(
+                CopyProgress(
+                    completedCount: index + 1,
+                    totalCount: videos.count,
+                    completedBytes: completedBytes,
+                    totalBytes: totalBytes,
+                    currentFileName: video.fileName
+                )
+            )
         }
 
         progress(
             CopyProgress(
                 completedCount: videos.count,
                 totalCount: videos.count,
+                completedBytes: totalBytes,
+                totalBytes: totalBytes,
                 currentFileName: videos.last?.fileName ?? ""
             )
         )
@@ -146,5 +182,39 @@ enum VideoSyncService {
             skippedCount: skippedCount,
             destinationRoot: destinationRoot
         )
+    }
+
+    private static func copyFile(
+        from sourceURL: URL,
+        to destinationURL: URL,
+        progress: (Int64) -> Void
+    ) throws -> Int64 {
+        let fileManager = FileManager.default
+        let chunkSize = 2 * 1024 * 1024
+
+        guard fileManager.createFile(atPath: destinationURL.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+
+        let sourceHandle = try FileHandle(forReadingFrom: sourceURL)
+        let destinationHandle = try FileHandle(forWritingTo: destinationURL)
+        var copiedBytes: Int64 = 0
+
+        defer {
+            try? sourceHandle.close()
+            try? destinationHandle.close()
+        }
+
+        do {
+            while let chunk = try sourceHandle.read(upToCount: chunkSize), !chunk.isEmpty {
+                try destinationHandle.write(contentsOf: chunk)
+                copiedBytes += Int64(chunk.count)
+                progress(copiedBytes)
+            }
+            return copiedBytes
+        } catch {
+            try? fileManager.removeItem(at: destinationURL)
+            throw error
+        }
     }
 }

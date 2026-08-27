@@ -16,9 +16,10 @@ final class VideoSyncViewModel: ObservableObject {
     @Published var preserveFolderStructure = true
     @Published var isScanning = false
     @Published var isCopying = false
-    @Published var progressValue = 0.0
+    @Published var copyProgress: CopyProgress?
     @Published var statusMessage = "Selecciona la carpeta de la camara, el destino de copia y los HDs o carpetas a revisar."
     @Published var lastScanDate: Date?
+    private var copyStartedAt: Date?
 
     func chooseSourceFolder() {
         if let selected = pickFolder(title: "Selecciona la carpeta de origen") {
@@ -155,8 +156,9 @@ final class VideoSyncViewModel: ObservableObject {
         }
 
         isCopying = true
-        progressValue = 0
+        copyProgress = nil
         statusMessage = "Copiando al HD solo los videos que faltan de la camara..."
+        copyStartedAt = Date()
 
         do {
             let preserveFolderStructure = preserveFolderStructure
@@ -170,10 +172,8 @@ final class VideoSyncViewModel: ObservableObject {
                     preserveFolderStructure: preserveFolderStructure
                 ) { progress in
                     Task { @MainActor in
-                        self.progressValue = progress.fractionCompleted
-                        self.statusMessage = progress.totalCount == 0
-                            ? "No hay trabajo pendiente."
-                            : "Copiando \(progress.completedCount)/\(progress.totalCount): \(progress.currentFileName)"
+                        self.copyProgress = progress
+                        self.statusMessage = "Copiando \(progress.completedCount)/\(progress.totalCount): \(progress.currentFileName)"
                     }
                 }
             }.value
@@ -185,7 +185,8 @@ final class VideoSyncViewModel: ObservableObject {
         }
 
         isCopying = false
-        progressValue = 0
+        copyProgress = nil
+        copyStartedAt = nil
     }
 
     var canScan: Bool {
@@ -198,6 +199,31 @@ final class VideoSyncViewModel: ObservableObject {
 
     var cameraVideosAlreadyInDestinationCount: Int {
         max(0, sourceVideos.count - missingVideos.count)
+    }
+
+    func estimatedTimeRemaining(for progress: CopyProgress) -> String {
+        guard progress.completedBytes > 0 else { return "Calculando tiempo restante..." }
+
+        guard let copyStartedAt else { return "Calculando tiempo restante..." }
+        let elapsed = Date().timeIntervalSince(copyStartedAt)
+        guard elapsed > 0 else { return "Calculando tiempo restante..." }
+
+        let bytesPerSecond = Double(progress.completedBytes) / elapsed
+        guard bytesPerSecond > 0 else { return "Calculando tiempo restante..." }
+
+        let remainingSeconds = Double(max(0, progress.totalBytes - progress.completedBytes)) / bytesPerSecond
+        return remainingSeconds < 1 ? "Terminando..." : "Aprox. \(formattedDuration(remainingSeconds)) restantes"
+    }
+
+    func copySpeed(for progress: CopyProgress) -> String? {
+        guard progress.completedBytes > 0 else { return nil }
+
+        guard let copyStartedAt else { return nil }
+        let elapsed = Date().timeIntervalSince(copyStartedAt)
+        guard elapsed > 0 else { return nil }
+
+        let bytesPerSecond = Int64(Double(progress.completedBytes) / elapsed)
+        return "\(ByteCountFormatter.string(fromByteCount: bytesPerSecond, countStyle: .file))/s"
     }
 
     var effectiveDestinationReviewFolders: [URL] {
@@ -283,6 +309,17 @@ final class VideoSyncViewModel: ObservableObject {
         panel.directoryURL = directory
 
         return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    private func formattedDuration(_ seconds: TimeInterval) -> String {
+        let totalSeconds = max(1, Int(seconds.rounded()))
+        let hours = totalSeconds / 3_600
+        let minutes = (totalSeconds % 3_600) / 60
+        let remainingSeconds = totalSeconds % 60
+
+        if hours > 0 { return "\(hours) h \(minutes) min" }
+        if minutes > 0 { return "\(minutes) min \(remainingSeconds) s" }
+        return "\(remainingSeconds) s"
     }
 
     private func pickFolders(title: String) -> [URL] {

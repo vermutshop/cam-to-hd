@@ -67,11 +67,17 @@ struct ScanSummary: Sendable {
 struct CopyProgress: Sendable {
     let completedCount: Int
     let totalCount: Int
+    let completedBytes: Int64
+    let totalBytes: Int64
     let currentFileName: String
 
     var fractionCompleted: Double {
-        guard totalCount > 0 else { return 0 }
-        return Double(completedCount) / Double(totalCount)
+        guard totalBytes > 0 else { return 0 }
+        return min(1, Double(completedBytes) / Double(totalBytes))
+    }
+
+    var remainingCount: Int {
+        max(0, totalCount - completedCount)
     }
 }
 
